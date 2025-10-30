@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Project Dashboard</title>
+
+  <!-- Bootswatch (Lux) -->
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/5.3.0/lux/bootstrap.min.css"
+    integrity="sha512-Qe2hIYRCfEed1CJb1S+7d+6mF0kS7lN7cbuueWQq7sJfJb1N+o8E+oKPo7b6KQK4PjzG4bKqu9f5yGM9k0KhWg=="
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- jQuery + datetimepicker -->
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"
+    integrity="sha256-/xUj+3OJ+Y3VYh5R3o7V5Q6Q5eZ3rQ9o5vla/Yd5c6k="
+    crossorigin="anonymous"></script>
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/jquery-datetimepicker/2.5.20/jquery.datetimepicker.min.css"
+  />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-datetimepicker/2.5.20/jquery.datetimepicker.full.min.js"></script>
+
+  <style>
+    .container { margin-top: 20px; }
+    canvas { margin-top: 20px; }
+    h1 { text-align: center; margin-bottom: 30px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="text-primary">Project Dashboard</h1>
+
+    <form class="row g-3" id="chartForm" onsubmit="return false;">
+      <div class="col-md-6">
+        <label for="start_hour" class="form-label">Start Hour:</label>
+        <input
+          type="text"
+          class="form-control"
+          id="start_hour"
+          name="start_hour"
+          placeholder="YYYY-MM-DD HH:mm:ss"
+          value="2024-11-01 00:00:00"
+          required
+        />
+      </div>
+      <div class="col-md-6">
+        <label for="end_hour" class="form-label">End Hour:</label>
+        <input
+          type="text"
+          class="form-control"
+          id="end_hour"
+          name="end_hour"
+          placeholder="YYYY-MM-DD HH:mm:ss"
+          value="2024-11-30 23:59:59"
+          required
+        />
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Platform:</label>
+        <div class="form-check">
+          <input type="radio" id="4chan" name="platform" value="4chan" class="form-check-input" checked />
+          <label for="4chan" class="form-check-label">4chan</label>
+        </div>
+        <div class="form-check">
+          <input type="radio" id="reddit" name="platform" value="reddit" class="form-check-input" />
+          <label for="reddit" class="form-check-label">Reddit</label>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Group By:</label>
+        <div class="form-check">
+          <input type="radio" id="hourly" name="group_by" value="hourly" class="form-check-input" checked />
+          <label for="hourly" class="form-check-label">Hourly</label>
+        </div>
+        <div class="form-check">
+          <input type="radio" id="daily" name="group_by" value="daily" class="form-check-input" />
+          <label for="daily" class="form-check-label">Daily</label>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Board:</label>
+        <div class="form-check">
+          <input type="radio" id="biz" name="board" value="biz" class="form-check-input" checked />
+          <label for="biz" class="form-check-label">biz / stocks</label>
+        </div>
+        <div class="form-check">
+          <input type="radio" id="pol" name="board" value="pol" class="form-check-input" />
+          <label for="pol" class="form-check-label">pol / politics</label>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label">Type of Posts:</label>
+        <div class="form-check">
+          <input type="checkbox" id="flag" name="post_type" value="flag" class="form-check-input" checked />
+          <label for="flag" class="form-check-label">Flag</label>
+        </div>
+        <div class="form-check">
+          <input type="checkbox" id="normal" name="post_type" value="normal" class="form-check-input" />
+          <label for="normal" class="form-check-label">Normal</label>
+        </div>
+        <div class="form-check">
+          <input type="checkbox" id="all" name="post_type" value="all" class="form-check-input" />
+          <label for="all" class="form-check-label">All</label>
+        </div>
+      </div>
+
+      <div class="col-md-12 text-center">
+        <button type="button" id="loadChart" class="btn btn-primary">Load Chart</button>
+      </div>
+    </form>
+
+    <canvas id="myChart" width="800" height="400" aria-label="Posts chart" role="img"></canvas>
+  </div>
+
+  <script>
+    $('#start_hour').datetimepicker({ format: 'Y-m-d H:i:s', step: 15 });
+    $('#end_hour').datetimepicker({ format: 'Y-m-d H:i:s', step: 15 });
+
+    function buildUrl() {
+      const startHour = $('#start_hour').val();
+      const endHour = $('#end_hour').val();
+      const platform = $('input[name="platform"]:checked').val();
+      const groupBy = $('input[name="group_by"]:checked').val();
+      const board = $('input[name="board"]:checked').val();
+      const postTypes = $('input[name="post_type"]:checked').map(function () { return this.value; }).get();
+
+      if (!startHour || !endHour || postTypes.length === 0) {
+        alert('Please select all required fields, including at least one post type.');
+        return null;
+      }
+
+      // If 'all' is selected, use only 'all'
+      const finalTypes = postTypes.includes('all') ? ['all'] : postTypes;
+
+      const params = new URLSearchParams({
+        platform,
+        group_by: groupBy,
+        board,
+        start_hour: startHour,
+        end_hour: endHour,
+        post_types: finalTypes.join(',')
+      });
+
+      return `/plot?${params.toString()}`;
+    }
+
+    $('#loadChart').on('click', () => {
+      const url = buildUrl();
+      if (url) window.location.href = url;
+    });
+
+    // Server injects chart_data below
+    const chartData = {{ chart_data|safe }};
+    const ctx = document.getElementById('myChart').getContext('2d');
+
+    const datasets = chartData.datasets.map(ds => ({
+      label: ds.label,
+      data: ds.data,
+      borderColor: ds.color,
+      backgroundColor: ds.color,
+      borderWidth: 1,
+      tension: 0.25
+    }));
+
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: chartData.labels,
+        datasets
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: { title: { display: true, text: 'Time' } },
+          y: { beginAtZero: true, title: { display: true, text: 'Number of Posts' } }
+        },
+        plugins: {
+          legend: { display: true, position: 'bottom' },
+          tooltip: { enabled: true }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
